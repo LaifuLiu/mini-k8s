@@ -103,6 +103,23 @@ func (s *Server) handleCreatePod(
 
 func (s *Server) handleListPods(w http.ResponseWriter, r *http.Request) {}
 
-func (s *Server) handleGetPod(w http.ResponseWriter, r *http.Request) {}
+func (s *Server) handleGetPod(w http.ResponseWriter, r *http.Request) {
+	namespace := r.PathValue("namespace")
+	name := r.PathValue("name")
+
+	pod, exists := s.store.GetPod(namespace, name)
+
+	if !exists {
+		http.Error(w, "pod doen't exist", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(pod); err != nil {
+		log.Printf("failed to encode get pod response: %v", err)
+	}
+}
 
 func (s *Server) handleDeletePod(w http.ResponseWriter, r *http.Request) {}

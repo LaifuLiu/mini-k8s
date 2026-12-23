@@ -22,7 +22,11 @@ func (f *fakePodStore) CreatePod(pod model.Pod) error {
 }
 
 func (f *fakePodStore) GetPod(namespace, name string) (model.Pod, bool) {
-	return model.Pod{}, false
+	if f.createdPod.Namespace == namespace && f.createdPod.Name == name {
+		return model.Pod{}, true
+	} else {
+		return model.Pod{}, false
+	}
 }
 
 func (f *fakePodStore) ListPods() []model.Pod {
@@ -91,7 +95,7 @@ func TestHandleCreatePod(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &fakePodStore{createErr: tt.storeErr}
-			s := &Server{store: store} // adjust to your constructor, e.g. NewServer(store)
+			s := NewServer(store) // adjust to your constructor, e.g. NewServer(store)
 
 			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
 			rec := httptest.NewRecorder()
@@ -116,4 +120,45 @@ func TestHandleCreatePod(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHandleGetPod(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		wantStatus int
+	}{
+		{
+			name:       "success",
+			path:       "/api/v1/namespaces/default/pods/nginx",
+			wantStatus: http.StatusCreated,
+		},
+		{
+			name:       "pod doesn't exist",
+			path:       "/api/v1/namespaces/default/pods/busybox",
+			wantStatus: http.StatusNotFound,
+		},
+	}
+
+	store := &fakePodStore{}
+	s := NewServer(store)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/namespaces/default/pods", strings.NewReader(`{"name": "nginx"}`))
+	rec := httptest.NewRecorder()
+
+	s.Handler().ServeHTTP(rec, req)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.path, strings.NewReader(""))
+			rec := httptest.NewRecorder()
+
+			s.Handler().ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %q)", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+		})
+	}
+
 }
