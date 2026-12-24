@@ -101,7 +101,27 @@ func (s *Server) handleCreatePod(
 	}
 }
 
-func (s *Server) handleListPods(w http.ResponseWriter, r *http.Request) {}
+func (s *Server) handleListPods(w http.ResponseWriter, r *http.Request) {
+	namespace := r.PathValue("namespace")
+
+	pods := s.store.ListPods()
+	res := make([]model.Pod, 0)
+
+	for _, pod := range pods {
+		if pod.Namespace == namespace {
+			res = append(res, pod)
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(res); err != nil {
+		// The response may already have been partially written.
+		// Log the error rather than attempting another HTTP response.
+		log.Printf("failed to encode list pod response: %v", err)
+	}
+}
 
 func (s *Server) handleGetPod(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue("namespace")
@@ -122,4 +142,20 @@ func (s *Server) handleGetPod(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) handleDeletePod(w http.ResponseWriter, r *http.Request) {}
+func (s *Server) handleDeletePod(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	namespace := r.PathValue("namespace")
+
+	if _, exist := s.store.GetPod(namespace, name); !exist {
+		http.Error(w, "pod not found", http.StatusNotFound)
+		return
+	}
+
+	if error := s.store.DeletePod(namespace, name); error != nil {
+		http.Error(w, error.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNoContent)
+}

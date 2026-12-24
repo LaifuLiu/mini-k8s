@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,25 +13,27 @@ import (
 )
 
 type fakePodStore struct {
-	createErr  error
-	createdPod model.Pod
+	createErr   error
+	createdPods []model.Pod
 }
 
 func (f *fakePodStore) CreatePod(pod model.Pod) error {
-	f.createdPod = pod
+	f.createdPods = append(f.createdPods, pod)
 	return f.createErr
 }
 
 func (f *fakePodStore) GetPod(namespace, name string) (model.Pod, bool) {
-	if f.createdPod.Namespace == namespace && f.createdPod.Name == name {
-		return model.Pod{}, true
-	} else {
-		return model.Pod{}, false
+	for _, pod := range f.createdPods {
+		if pod.Namespace == namespace && pod.Name == name {
+			return pod, true
+		}
 	}
+
+	return model.Pod{}, false
 }
 
 func (f *fakePodStore) ListPods() []model.Pod {
-	return nil
+	return f.createdPods
 }
 
 func (f *fakePodStore) DeletePod(namespace, name string) error {
@@ -131,7 +134,7 @@ func TestHandleGetPod(t *testing.T) {
 		{
 			name:       "success",
 			path:       "/api/v1/namespaces/default/pods/nginx",
-			wantStatus: http.StatusCreated,
+			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "pod doesn't exist",
@@ -151,6 +154,89 @@ func TestHandleGetPod(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tt.path, strings.NewReader(""))
+			rec := httptest.NewRecorder()
+
+			s.Handler().ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %q)", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+		})
+	}
+
+}
+
+func TestHandleListPods(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		wantStatus int
+	}{
+		{
+			name:       "Multiple Pods in the same namespace.",
+			path:       "/api/v1/namespaces/default/pods",
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "No Pods in the requested namespace",
+			path:       "/api/v1/namespaces/kube-system/pods",
+			wantStatus: http.StatusOK,
+		},
+	}
+
+	store := &fakePodStore{}
+	s := NewServer(store)
+
+	for i := range 5 {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/namespaces/default/pods", strings.NewReader(`{"name": "nginx`+strconv.Itoa(i)+`"}`))
+		rec := httptest.NewRecorder()
+
+		s.Handler().ServeHTTP(rec, req)
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.path, strings.NewReader(""))
+			rec := httptest.NewRecorder()
+
+			s.Handler().ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %q)", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestHandleDeletePod(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		wantStatus int
+	}{
+		{
+			name:       "Delete an existing Pod",
+			path:       "/api/v1/namespaces/default/pods/nginx",
+			wantStatus: http.StatusNoContent,
+		},
+		{
+			name:       "Delete a nonexistent Pod",
+			path:       "/api/v1/namespaces/default/pods/busybox",
+			wantStatus: http.StatusNotFound,
+		},
+	}
+
+	store := &fakePodStore{}
+	s := NewServer(store)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/namespaces/default/pods", strings.NewReader(`{"name": "nginx"}`))
+	rec := httptest.NewRecorder()
+
+	s.Handler().ServeHTTP(rec, req)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodDelete, tt.path, strings.NewReader(""))
 			rec := httptest.NewRecorder()
 
 			s.Handler().ServeHTTP(rec, req)
