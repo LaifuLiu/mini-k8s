@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+
+	"github.com/LaifuLiu/mini-k8s/internal/apiserver"
+	"github.com/LaifuLiu/mini-k8s/internal/store"
 )
 
 func main() {
-	mux := http.NewServeMux()
+	store := store.NewStore()
+	mux := apiserver.NewServer(store).Handler()
 
 	server := &http.Server{
 		Addr:    ":8080",
