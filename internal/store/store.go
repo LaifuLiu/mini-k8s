@@ -28,12 +28,15 @@ func (s *Store) CreatePod(pod model.Pod) error {
 		return nil
 }
 
-func (s *Store) GetPod(namespace, name string) (model.Pod, bool) {
+func (s *Store) GetPod(namespace, name string) (model.Pod, error) {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
 		key := podKey(namespace, name)
 		pod, exists := s.pods[key]
-		return clonePod(pod), exists
+		if !exists {
+			return model.Pod{}, &model.PodNotFoundError{Namespace: namespace, Name: name}
+		}
+		return clonePod(pod), nil
 }
 
 func (s *Store) ListPods() []model.Pod {

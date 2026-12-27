@@ -20,9 +20,9 @@ func TestCreatePod(t *testing.T) {
         t.Fatalf("CreatePod() unexpected error: %v", err)
     }
 
-    stored, exists := s.GetPod("default", "nginx")
+    stored, err := s.GetPod("default", "nginx")
 
-    if !exists {
+    if err != nil {
         t.Fatal("expected pod to exist")
     }
 
@@ -57,9 +57,9 @@ func TestCreateDuplicatePod(t *testing.T) {
 func TestGetPodNotFound(t *testing.T) {
     s := NewStore()
 
-    _, exists := s.GetPod("default", "nginx")
+    _, err := s.GetPod("default", "nginx")
 
-    if exists {
+    if err != nil {
         t.Fatal("expected pod not to exist")
     }
 }
@@ -80,9 +80,9 @@ func TestDeletePod(t *testing.T) {
         t.Fatalf("DeletePod() unexpected error: %v", err)
     }
 
-    _, exists := s.GetPod("default", "nginx")
+    _, err := s.GetPod("default", "nginx")
 
-    if exists {
+    if err != nil {
         t.Fatal("expected pod to be deleted")
     }
 }
@@ -129,8 +129,8 @@ func TestPodIsolation(t *testing.T) {
     pod.Spec.Containers[0].Command[0] = "modified"
     pod.Spec.Containers[0].Env["ENV"] = "modified"
 
-    stored, exists := s.GetPod("default", "nginx")
-    if !exists {
+    stored, err := s.GetPod("default", "nginx")
+    if err != nil {
         t.Fatal("pod not found")
     }
 

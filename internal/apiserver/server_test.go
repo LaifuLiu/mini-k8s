@@ -22,14 +22,14 @@ func (f *fakePodStore) CreatePod(pod model.Pod) error {
 	return f.createErr
 }
 
-func (f *fakePodStore) GetPod(namespace, name string) (model.Pod, bool) {
+func (f *fakePodStore) GetPod(namespace, name string) (model.Pod, error) {
 	for _, pod := range f.createdPods {
 		if pod.Namespace == namespace && pod.Name == name {
-			return pod, true
+			return pod, nil
 		}
 	}
 
-	return model.Pod{}, false
+	return model.Pod{}, &model.PodNotFoundError{Namespace: namespace, Name: name}
 }
 
 func (f *fakePodStore) ListPods() []model.Pod {

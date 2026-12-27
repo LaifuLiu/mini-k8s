@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -49,4 +50,28 @@ func (s *EtcdStore) CreatePod(pod model.Pod) error {
 	}
 
 	return nil
+}
+
+func (s *EtcdStore) GetPod(namespace, name string) (model.Pod, error) {
+	key := podPrefix + podKey(namespace, name)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*3)
+	defer cancel()
+
+	res, err := s.client.Get(ctx, key)
+	if err != nil {
+		return model.Pod{}, fmt.Errorf("get pod %s/%s: %w", namespace, name, err)
+	}
+
+	if len(res.Kvs) == 0 {
+		return model.Pod{}, &model.PodNotFoundError{Namespace: namespace, Name: name}
+	}
+
+	var pod model.Pod
+
+	if err := json.Unmarshal(res.Kvs[0].Value, &pod); err != nil {
+		return model.Pod{}, fmt.Errorf("decode pod %s/%s: %w", namespace, name, err)
+	}
+
+	return pod, nil
 }

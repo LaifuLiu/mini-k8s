@@ -11,7 +11,7 @@ import (
 
 type PodStore interface {
 	CreatePod(pod model.Pod) error
-	GetPod(namespace, name string) (model.Pod, bool)
+	GetPod(namespace, name string) (model.Pod, error)
 	ListPods() []model.Pod
 	DeletePod(namespace, name string) error
 }
@@ -127,9 +127,9 @@ func (s *Server) handleGetPod(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue("namespace")
 	name := r.PathValue("name")
 
-	pod, exists := s.store.GetPod(namespace, name)
+	pod, err := s.store.GetPod(namespace, name)
 
-	if !exists {
+	if err != nil {
 		http.Error(w, "pod doen't exist", http.StatusNotFound)
 		return
 	}
@@ -146,7 +146,7 @@ func (s *Server) handleDeletePod(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	namespace := r.PathValue("namespace")
 
-	if _, exist := s.store.GetPod(namespace, name); !exist {
+	if _, err := s.store.GetPod(namespace, name); err != nil {
 		http.Error(w, "pod not found", http.StatusNotFound)
 		return
 	}
