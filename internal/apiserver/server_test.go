@@ -32,8 +32,8 @@ func (f *fakePodStore) GetPod(namespace, name string) (model.Pod, error) {
 	return model.Pod{}, &model.PodNotFoundError{Namespace: namespace, Name: name}
 }
 
-func (f *fakePodStore) ListPods() []model.Pod {
-	return f.createdPods
+func (f *fakePodStore) ListPods(namespace string) ([]model.Pod, error) {
+	return f.createdPods, nil
 }
 
 func (f *fakePodStore) DeletePod(namespace, name string) error {

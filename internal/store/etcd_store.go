@@ -75,3 +75,47 @@ func (s *EtcdStore) GetPod(namespace, name string) (model.Pod, error) {
 
 	return pod, nil
 }
+
+
+func (s *EtcdStore) ListPods(namespace string) ([]model.Pod, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	prefix := podPrefix + namespace + "/"
+	res, err := s.client.Get(ctx, prefix, clientv3.WithPrefix())
+	if err != nil {
+		return []model.Pod{}, fmt.Errorf("list pods under namespace %s: %w", namespace, err)
+	}
+
+	podList := make([]model.Pod, 0)
+
+	for _, val := range res.Kvs {
+		var pod model.Pod
+
+		if err := json.Unmarshal(val.Value, &pod); err != nil {
+			return nil, fmt.Errorf("decode pod at key %s: %w", string(val.Key), err)
+		}
+
+		podList = append(podList, pod)
+	}
+
+	return podList, nil
+}
+
+func (s *EtcdStore) DeletePod(namespace, name string) error {
+	key := podPrefix + podKey(namespace, name)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	res, err := s.client.Delete(ctx, key)
+	if err != nil {
+		return fmt.Errorf("delete pod %s/%s: %w", namespace, name, err)
+	}
+
+	if res.Deleted == 0 {
+		return &model.PodNotFoundError{Namespace: namespace, Name: name}
+	}
+
+	return nil
+}

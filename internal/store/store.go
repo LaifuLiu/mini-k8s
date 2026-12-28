@@ -39,14 +39,16 @@ func (s *Store) GetPod(namespace, name string) (model.Pod, error) {
 		return clonePod(pod), nil
 }
 
-func (s *Store) ListPods() []model.Pod {
+func (s *Store) ListPods(namespace string) ([]model.Pod, error) {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
 		pods := make([]model.Pod, 0, len(s.pods))
 		for _, pod := range s.pods {
-			pods = append(pods, clonePod(pod))
+			if pod.Namespace == namespace {
+				pods = append(pods, clonePod(pod))
+			}
 		}
-		return pods
+		return pods, nil
 }
 
 func (s *Store) DeletePod(namespace, name string) error {
