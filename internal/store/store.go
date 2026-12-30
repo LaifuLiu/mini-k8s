@@ -62,9 +62,6 @@ func (s *Store) DeletePod(namespace, name string) error {
 		return nil
 }
 
-func podKey(namespace, name string) string {
-    return namespace + "/" + name
-}
 
 func clonePod(pod model.Pod) model.Pod {
     cloned := pod

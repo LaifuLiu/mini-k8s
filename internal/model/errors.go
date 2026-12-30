@@ -27,3 +27,25 @@ func (e *PodAlreadyExistsError) Error() string {
 				e.Name,
 		)
 }
+
+type NodeAlreadyExistsError struct {
+	Name string
+}
+
+func (e *NodeAlreadyExistsError) Error() string {
+	return fmt.Sprintf(
+			"node %s already exists",
+			e.Name,
+	)
+}
+
+type NodeNotFoundError struct {
+    Name string
+}
+
+func (e *NodeNotFoundError) Error() string {
+	return fmt.Sprintf(
+			"pod %s not found",
+			e.Name,
+	)
+}

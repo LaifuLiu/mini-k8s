@@ -3,12 +3,11 @@ package model
 import "time"
 
 type Container struct {
-    Name    string            `json:"name"`
-    Image   string            `json:"image"`
-    Command []string          `json:"command,omitempty"`
-    Args    []string          `json:"args,omitempty"`
-    Env     map[string]string `json:"env,omitempty"`
-
+    Name      string            `json:"name"`
+    Image     string            `json:"image"`
+    Command   []string          `json:"command,omitempty"`
+    Args      []string          `json:"args,omitempty"`
+    Env       map[string]string `json:"env,omitempty"`
     Resources ResourceRequirements `json:"resources"`
 }
 
@@ -22,22 +21,26 @@ type PodSpec struct {
     NodeName   string      `json:"node_name,omitempty"`
 }
 
-type PodStatus string
+type PodPhase string
 
 const (
-    PodPending   PodStatus = "Pending"
-    PodRunning   PodStatus = "Running"
-    PodSucceeded PodStatus = "Succeeded"
-    PodFailed    PodStatus = "Failed"
+    PodPending   PodPhase = "Pending"
+    PodRunning   PodPhase = "Running"
+    PodSucceeded PodPhase = "Succeeded"
+    PodFailed    PodPhase = "Failed"
+    PodUnknown   PodPhase = "Unknown"
 )
+
+type PodStatus struct {
+    Phase PodPhase `json:"phase"`
+}
 
 type Pod struct {
     Name      string    `json:"name"`
     Namespace string    `json:"namespace"`
     UID       string    `json:"uid"`
-
-    Spec   PodSpec   `json:"spec"`
-    Status PodStatus `json:"status"`
+    Spec      PodSpec   `json:"spec"`
+    Status    PodStatus `json:"status"`
 
     CreatedAt time.Time `json:"created_at"`
     UpdatedAt time.Time `json:"updated_at"`

@@ -12,6 +12,7 @@ import (
 )
 
 const podPrefix = "/registry/pods/"
+const nodePrefix = "/registry/nodes/"
 
 type EtcdStore struct {
 	client *clientv3.Client
@@ -118,4 +119,44 @@ func (s *EtcdStore) DeletePod(namespace, name string) error {
 	}
 
 	return nil
+}
+
+func (s *EtcdStore) CreateNode(node model.Node) error {
+	key := nodePrefix + node.Name
+
+	serializedNode, err := json.Marshal(node)
+
+	if err != nil {
+		return fmt.Errorf("marshal node %s: %w", node.Name, err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	txn := s.client.Txn(ctx).If(
+    clientv3.Compare(clientv3.CreateRevision(key), "=", 0),
+	).Then(
+			clientv3.OpPut(key, string(serializedNode)),
+	)
+
+	txnRes, err := txn.Commit()
+
+	if err != nil { 
+		return fmt.Errorf("create node %s: %w", node.Name, err)
+	}
+
+	if !txnRes.Succeeded {
+		return &model.NodeAlreadyExistsError{Name: node.Name}
+	}
+
+	return nil
+}
+func (s *EtcdStore) GetNode() {}
+func (s *EtcdStore) ListNodes() {}
+func (s *EtcdStore) UpdateNode() {}
+func (s *EtcdStore) DeleteNode() {}
+
+
+func podKey(namespace, name string) string {
+    return namespace + "/" + name
 }
