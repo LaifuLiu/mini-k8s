@@ -151,10 +151,103 @@ func (s *EtcdStore) CreateNode(node model.Node) error {
 
 	return nil
 }
-func (s *EtcdStore) GetNode() {}
-func (s *EtcdStore) ListNodes() {}
-func (s *EtcdStore) UpdateNode() {}
-func (s *EtcdStore) DeleteNode() {}
+
+func (s *EtcdStore) GetNode(name string) (model.Node, error) {
+	key := nodePrefix + name
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*3)
+	defer cancel()
+
+	res, err := s.client.Get(ctx, key)
+	if err != nil {
+		return model.Node{}, fmt.Errorf("get node %s: %w", name, err)
+	}
+
+	if len(res.Kvs) == 0 {
+		return model.Node{}, &model.NodeNotFoundError{Name: name}
+	}
+
+	var node model.Node
+
+	if err := json.Unmarshal(res.Kvs[0].Value, &node); err != nil {
+		return model.Node{}, fmt.Errorf("decode pod %s: %w", name, err)
+	}
+
+	return node, nil
+}
+
+func (s *EtcdStore) ListNodes() ([]model.Node, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	res, err := s.client.Get(ctx, nodePrefix, clientv3.WithPrefix())
+	if err != nil {
+		return []model.Node{}, fmt.Errorf("list nodes: %w", err)
+	}
+
+	nodes := make([]model.Node, 0)
+
+	for _, val := range res.Kvs {
+		var node model.Node
+
+		if err := json.Unmarshal(val.Value, &node); err != nil {
+			return nil, fmt.Errorf("decode node at key %s: %w", string(val.Key), err)
+		}
+
+		nodes = append(nodes, node)
+	}
+
+	return nodes, nil
+}
+
+func (s *EtcdStore) UpdateNode(node model.Node) error {
+	key := nodePrefix + node.Name
+
+	serializedNode, err := json.Marshal(node)
+
+	if err != nil {
+		return fmt.Errorf("marshal node %s: %w", node.Name, err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	txn := s.client.Txn(ctx).If(
+    clientv3.Compare(clientv3.CreateRevision(key), ">", 0),
+	).Then(
+			clientv3.OpPut(key, string(serializedNode)),
+	)
+
+	txnRes, err := txn.Commit()
+
+	if err != nil {
+		return fmt.Errorf("update node %s: %w", node.Name, err)
+	}
+
+	if !txnRes.Succeeded {
+		return &model.NodeNotFoundError{Name: node.Name}
+	}
+
+	return nil
+}
+
+func (s *EtcdStore) DeleteNode(name string) error {
+	key := nodePrefix + name
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	res, err := s.client.Delete(ctx, key)
+	if err != nil {
+		return fmt.Errorf("delete node %s: %w", name, err)
+	}
+
+	if res.Deleted == 0 {
+		return &model.NodeNotFoundError{Name: name}
+	}
+
+	return nil
+}
 
 
 func podKey(namespace, name string) string {
