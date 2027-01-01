@@ -3,8 +3,10 @@ package apiserver
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/LaifuLiu/mini-k8s/internal/model"
 )
@@ -16,6 +18,19 @@ type PodStore interface {
 	DeletePod(namespace, name string) error
 }
 
+type NodeStore interface {
+	CreateNode(node model.Node) error
+	GetNode(name string) (model.Node, error)
+	ListNodes() ([]model.Node, error)
+	UpdateNode(node model.Node) error
+	DeleteNode(name string) error
+}
+
+type Store interface {
+	PodStore
+	NodeStore
+}
+
 type CreatingPodResponse struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
@@ -23,10 +38,10 @@ type CreatingPodResponse struct {
 }
 
 type Server struct {
-	store PodStore
+	store Store
 }
 
-func NewServer(store PodStore) *Server {
+func NewServer(store Store) *Server {
 	return &Server{
 		store: store,
 	}
@@ -39,6 +54,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/namespaces/{namespace}/pods", s.handleListPods)
 	mux.HandleFunc("GET /api/v1/namespaces/{namespace}/pods/{name}", s.handleGetPod)
 	mux.HandleFunc("DELETE /api/v1/namespaces/{namespace}/pods/{name}", s.handleDeletePod)
+
+	mux.HandleFunc("POST /api/v1/nodes", s.handleCreateNode) // create node
+	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes) // list nodes
+	mux.HandleFunc("GET /api/v1/nodes/{name}", s.handleGetNode) // get node
+	mux.HandleFunc("PUT /api/v1/nodes/{name}", s.handleUpdateNode) // update node
+	mux.HandleFunc("DELETE /api/v1/nodes/{name}", s.handleDeleteNode) // delete node
 
 	return mux
 }
@@ -126,7 +147,7 @@ func (s *Server) handleGetPod(w http.ResponseWriter, r *http.Request) {
 	pod, err := s.store.GetPod(namespace, name)
 
 	if err != nil {
-		http.Error(w, "pod doen't exist", http.StatusNotFound)
+		http.Error(w, "pod doesn't exist", http.StatusNotFound)
 		return
 	}
 
@@ -154,4 +175,85 @@ func (s *Server) handleDeletePod(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request) {
+	var node model.Node
+
+	if err := json.NewDecoder(r.Body).Decode(&node); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if node.Name == "" {
+		http.Error(w, "node name is required", http.StatusBadRequest)
+		return
+	}
+
+	if node.UID == "" {
+		http.Error(w, "node UID is required", http.StatusBadRequest)
+		return
+	}
+
+	node.Status = model.NodeNotReady
+	now := time.Now()
+	node.CreatedAt = now
+	node.UpdatedAt = now
+
+	err := s.store.CreateNode(node)
+
+	if err != nil {
+		var target *model.NodeAlreadyExistsError
+
+		if errors.As(err, &target) {
+			http.Error(w, "node already exists", http.StatusConflict)
+			return
+		}
+
+		http.Error(w, "failed to create node", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	if err := json.NewEncoder(w).Encode(node); err != nil {
+    log.Printf("failed to encode node response: %v", err)
+	}
+}
+
+func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
+	return
+}
+
+func (s *Server) handleGetNode(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+
+	node, err := s.store.GetNode(name)
+
+	if err != nil {
+		var target *model.NodeNotFoundError
+
+		if errors.As(err, &target) {
+			http.Error(w, fmt.Sprintf("node %s doesn't exist", name), http.StatusNotFound)
+			return
+		}
+
+		http.Error(w, fmt.Sprintf("get node %s: %v", name, err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(node); err != nil {
+		log.Printf("failed to encode get node response: %v", err)
+	}
+}
+
+func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
+	return
+}
+func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
+	return
 }

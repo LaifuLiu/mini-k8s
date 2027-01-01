@@ -28,8 +28,8 @@ func main() {
 	defer client.Close()
 
 	// 2. Initialize storage and API server
-	podStore := store.NewEtcdStore(client)
-	handler := apiserver.NewServer(podStore).Handler()
+	store := store.NewEtcdStore(client)
+	handler := apiserver.NewServer(store).Handler()
 
 	server := &http.Server{
 		Addr:    ":8080",
