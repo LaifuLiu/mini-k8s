@@ -40,6 +40,13 @@ func (f *fakePodStore) DeletePod(namespace, name string) error {
 	return nil
 }
 
+func (f *fakePodStore) CreateNode(node model.Node) error
+func (f *fakePodStore) GetNode(name string) (model.Node, error)
+func (f *fakePodStore) ListNodes() ([]model.Node, error)
+func (f *fakePodStore) UpdateNode(node model.Node) error
+func (f *fakePodStore) DeleteNode(name string) error
+
+
 func TestHandleCreatePod(t *testing.T) {
 	tests := []struct {
 		name         string

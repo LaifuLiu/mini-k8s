@@ -223,7 +223,22 @@ func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
-	return
+	nodes, err := s.store.ListNodes()
+	
+	
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(nodes); err != nil {
+		// The response may already have been partially written.
+		// Log the error rather than attempting another HTTP response.
+		log.Printf("failed to encode list nodes response: %v", err)
+	}
 }
 
 func (s *Server) handleGetNode(w http.ResponseWriter, r *http.Request) {
@@ -252,8 +267,70 @@ func (s *Server) handleGetNode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
-	return
+	var node model.Node
+
+	if err := json.NewDecoder(r.Body).Decode(&node); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if node.Name == "" {
+		http.Error(w, "node name is required", http.StatusBadRequest)
+		return
+	}
+
+	if node.UID == "" {
+		http.Error(w, "node UID is required", http.StatusBadRequest)
+		return
+	}
+
+	name := r.PathValue("name")
+
+	if node.Name != name {
+			http.Error(w, "node name does not match URL", http.StatusBadRequest)
+			return
+	}
+
+	node.UpdatedAt = time.Now()
+
+	err := s.store.UpdateNode(node)
+
+	if err != nil {
+		var target *model.NodeNotFoundError
+
+		if errors.As(err, &target) {
+			http.Error(w, fmt.Sprintf("node %s not found", node.Name), http.StatusNotFound)
+			return
+		}
+
+		http.Error(w, "failed to update node", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(node); err != nil {
+    log.Printf("failed to encode node response: %v", err)
+	}
 }
+
 func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
-	return
+	name := r.PathValue("name")
+	
+	err := s.store.DeleteNode(name)
+
+	if err != nil {
+		var target *model.NodeNotFoundError
+
+		if errors.As(err, &target) {
+			http.Error(w, fmt.Sprintf("node %s not found", name), http.StatusNotFound)
+			return
+		}
+
+		http.Error(w, "failed to delete node", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }
